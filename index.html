@@ -199,7 +199,7 @@ footer{max-width:1140px;margin:0 auto;padding:18px 22px;color:var(--muted);font-
 
 <div id="view-welcome" class="center">
   <h1>Choreia 報告</h1>
-  <p>予定を立てて承認をもらい、実行して報告し、また承認をもらう。<br>計画と実績の両方が承認されて、はじめてその日の仕事が完了します。</p>
+  <p>予定を立てて承認をもらい、実行して報告し、また承認をもらう。<br>計画と実績の両方が承認されて、はじめてその日の仕事が完了します。<br>実行報告は、計画の承認を待たずに出せます。</p>
   <div class="flow"><span class="s">① 予定を出す</span><span class="a">→</span><span class="s">② 承認</span><span class="a">→</span><span class="s">③ 実行報告</span><span class="a">→</span><span class="s">④ 承認</span></div>
   <button class="btn" onclick="handleSignIn()">Googleでログイン</button>
   <p class="hint">組織のGoogleアカウント（@m2-labo.jp 等）でログインしてください。</p>
@@ -565,7 +565,9 @@ function dayByEmailDate(email,iso){return days.filter(function(d){return d.email
 function daysOf(email){return days.filter(function(d){return (d.email||'').toLowerCase()===String(email||'').toLowerCase();}).sort(function(a,b){return a.date<b.date?1:-1;});}
 function startStatus(m){return m.a1?'wait1':(m.a2?'wait2':'ok');}
 // 自分が報告を書くべき日数（計画OK・報告未）
-function myNeedReport(){var m=myMember();if(!m)return 0;return daysOf(m.email).filter(function(d){return d.planStatus==='ok'&&(d.repStatus===''||d.repStatus==='returned');}).length;}
+// 実行報告を出せる日＝予定の行があり、報告が未提出(または差戻し)。計画の承認は不要
+function canReport(d){return d.repStatus===''||d.repStatus==='returned';}
+function myNeedReport(){var m=myMember();if(!m)return 0;var t=todayISO();return daysOf(m.email).filter(function(d){return canReport(d)&&d.date<=t;}).length;}
 function pendingForMe(){
   var e=currentUser.email.toLowerCase();var out=[];
   days.forEach(function(d){var m=memberByEmail(d.email);if(!m)return;
@@ -762,12 +764,12 @@ function viewDo(){
   var m=myMember();
   if(!m)return '<h2>実行報告</h2><div class="note" style="margin-top:12px">メンバー登録がありません。管理者に登録を依頼してください。</div>';
   var mine=daysOf(m.email);
-  var need=mine.filter(function(d){return d.planStatus==='ok'&&(d.repStatus===''||d.repStatus==='returned');});
-  var waiting=mine.filter(function(d){return d.planStatus==='wait1'||d.planStatus==='wait2';});
+  var need=mine.filter(canReport);
+  var waiting=mine.filter(function(d){return (d.planStatus==='wait1'||d.planStatus==='wait2')&&!canReport(d);});
   var inprog=mine.filter(function(d){return d.repStatus==='wait1'||d.repStatus==='wait2';});
-  return '<h2>実行報告</h2><p class="viewdesc">承認された予定について、実際にやったこと・ルート・出退勤を報告します。計画が承認されていない日は、まず「予定を出す」で承認を受けてください。</p>'+
-    '<h3 style="font-size:.95rem;margin:0 0 9px">報告が必要（計画は承認済み）</h3>'+
-    (need.length?'<div class="rowlist">'+need.map(function(d){return '<div class="rrow" style="cursor:default"><span class="ava">'+escapeHtml(ini(d.name))+'</span><span class="mid"><span class="nm">'+fmtDate(d.date)+(d.dest?' <span class="hint" style="font-weight:400">→ '+escapeHtml(d.dest)+'</span>':'')+'</span><span class="meta">'+(d.route?'<span class="mono">'+escapeHtml(d.route)+'</span>':'')+(d.repStatus==='returned'?'<span class="badge b-bad">差戻し・再提出してください</span>':'')+'</span></span><span class="rt"><button class="btn small" onclick="openReportForm(\''+d.id+'\')">報告を書く</button></span></div>';}).join('')+'</div>':'<div class="hint">いまは報告待ちの承認済み予定はありません。</div>')+
+  return '<h2>実行報告</h2><p class="viewdesc">出した予定について、実際にやったこと・ルート・出退勤を報告します。計画の承認を待たずに出せます（承認は計画・実績それぞれ別に進みます）。</p>'+
+    '<h3 style="font-size:.95rem;margin:0 0 9px">報告が必要</h3>'+
+    (need.length?'<div class="rowlist">'+need.map(function(d){return '<div class="rrow" style="cursor:default"><span class="ava">'+escapeHtml(ini(d.name))+'</span><span class="mid"><span class="nm">'+fmtDate(d.date)+(d.dest?' <span class="hint" style="font-weight:400">→ '+escapeHtml(d.dest)+'</span>':'')+'</span><span class="meta">'+(d.route?'<span class="mono">'+escapeHtml(d.route)+'</span>':'')+(d.repStatus==='returned'?'<span class="badge b-bad">差戻し・再提出してください</span>':'')+(d.planStatus==='ok'?'':'<span class="badge b-mut">計画'+(d.planStatus===''?'下書き':d.planStatus==='returned'?'差戻し':'承認待ち')+'</span>')+'</span></span><span class="rt"><button class="btn small" onclick="openReportForm(\''+d.id+'\')">報告を書く</button></span></div>';}).join('')+'</div>':'<div class="hint">いまは報告待ちの予定はありません。</div>')+
     (waiting.length?'<h3 style="font-size:.95rem;margin:20px 0 9px">計画の承認待ち</h3><div class="rowlist">'+waiting.map(function(d){return dayRowHTML(d,'plan',true);}).join('')+'</div>':'')+
     (inprog.length?'<h3 style="font-size:.95rem;margin:20px 0 9px">報告の承認待ち</h3><div class="rowlist">'+inprog.map(function(d){return dayRowHTML(d,'report',true);}).join('')+'</div>':'');
 }
@@ -788,7 +790,6 @@ function openReportForm(id){
 }
 async function submitReport(id){
   var d=byId(days,id);if(!d)return;var m=memberByEmail(d.email)||myMember();if(!m){showToast('メンバーが見つかりません');return;}
-  if(d.planStatus!=='ok'){showToast('先に計画の承認が必要です');return;}
   var attend=(document.querySelector('#r_attend button.on')||{dataset:{v:'出勤'}}).dataset.v;
   var off=(attend==='休み'||attend==='突発休み');
   var inT=document.getElementById('r_in').value, outT=document.getElementById('r_out').value;
@@ -871,7 +872,7 @@ function detailHTML(d,readonly){
     (actPlan?'<label class="fl">コメント（差戻しは必須）</label><textarea id="cmt_plan" rows="2" placeholder="例：ルートの根拠を書いてください"></textarea><div class="acts"><button class="btn ok" onclick="approvePhase(\''+d.id+'\',\'plan\')">'+(d.planStatus==='wait2'?'承認（最終）':(m.a2?'承認して2次へ':'承認する'))+'</button><button class="btn ghost" onclick="sendBackPhase(\''+d.id+'\',\'plan\')">差戻し</button></div>':'')+
     '</div>';
   // REPORT phase
-  h+='<div class="phasebox rep '+(d.planStatus==='ok'?'':'locked')+'"><h4><span class="phase-tag tag-rep">実行報告</span> 実績 '+(repStarted?phaseBadge(d.repStatus):(d.planStatus==='ok'?'<span class="badge b-warn">報告待ち</span>':'<span class="badge b-mut">計画承認後に提出</span>'))+'</h4>'+
+  h+='<div class="phasebox rep"><h4><span class="phase-tag tag-rep">実行報告</span> 実績 '+(repStarted?phaseBadge(d.repStatus):'<span class="badge b-warn">報告待ち</span>')+'</h4>'+
     (repStarted?
       '<div class="drow"><span class="k">勤怠</span><span>'+escapeHtml(d.attend||'—')+(d.inT?' ・ 出 <span class="mono">'+escapeHtml(d.inT)+'</span>':'')+(d.outT?' / 退 <span class="mono">'+escapeHtml(d.outT)+'</span>':'')+'</span></div>'+
       (d.actRoute?'<div class="drow"><span class="k">実ルート</span><span>'+escapeHtml(d.actRoute)+'</span></div>':'')+
@@ -880,7 +881,7 @@ function detailHTML(d,readonly){
       '<div class="drow" style="grid-template-columns:1fr"><span class="k">実行内容</span></div><div class="body-txt">'+(escapeHtml(d.done)||'<span class="hint">（記載なし）</span>')+'</div>'+
       phaseChain(d,'report',m)+cmts(cmR)+
       (actRep?'<label class="fl">コメント（差戻しは必須）</label><textarea id="cmt_report" rows="2"></textarea><div class="acts"><button class="btn ok" onclick="approvePhase(\''+d.id+'\',\'report\')">'+(d.repStatus==='wait2'?'承認（最終）':(m.a2?'承認して2次へ':'承認する'))+'</button><button class="btn ghost" onclick="sendBackPhase(\''+d.id+'\',\'report\')">差戻し</button></div>':'')
-      :'<div class="hint">計画が承認されると、本人が実行報告を出せます。</div>')+
+      :'<div class="hint">本人が実行報告を出すと、ここに表示されます（計画の承認を待たずに出せます）。</div>')+
     '</div>';
   return h+'</div>';
 }
@@ -890,7 +891,7 @@ async function approvePhase(id,phase){
   if(st==='wait1'&&(m.a1||'').toLowerCase()===e){if(phase==='plan'){obj.p1By=currentUser.email;obj.p1At=now;obj.p1Act='承認';obj.planStatus=m.a2?'wait2':'ok';}else{obj.r1By=currentUser.email;obj.r1At=now;obj.r1Act='承認';obj.repStatus=m.a2?'wait2':'ok';}}
   else if(st==='wait2'&&(m.a2||'').toLowerCase()===e){if(phase==='plan'){obj.p2By=currentUser.email;obj.p2At=now;obj.p2Act='承認';obj.planStatus='ok';}else{obj.r2By=currentUser.email;obj.r2At=now;obj.r2Act='承認';obj.repStatus='ok';}}
   else{showToast('承認できる段階ではありません');return;}
-  try{await saveDay(obj);var fin=(phase==='plan'?obj.planStatus:obj.repStatus)==='ok';showToast(phase==='plan'?(fin?'計画を承認しました。本人が実行報告を出せます':'計画を1次承認 → 2次へ'):(fin?'実行報告を承認。この日は完了です':'実行報告を1次承認 → 2次へ'));render();}
+  try{await saveDay(obj);var fin=(phase==='plan'?obj.planStatus:obj.repStatus)==='ok';showToast(phase==='plan'?(fin?'計画を承認しました':'計画を1次承認 → 2次へ'):(fin?'実行報告を承認。この日は完了です':'実行報告を1次承認 → 2次へ'));render();}
   catch(err){showToast('保存に失敗しました: '+(err.message||err));}
 }
 async function sendBackPhase(id,phase){
@@ -912,7 +913,7 @@ function planRate(email,month){var exp=expectedWorkdays(month);if(!exp.length)re
 function doneRate(email,month){var exp=expectedWorkdays(month);if(!exp.length)return 1;var got=exp.filter(function(iso){var d=dayByEmailDate(email,iso);return d&&dayState(d)==='done';}).length;return got/exp.length;}
 function ageDays(x){var base=(x.updatedAt||x.date||'').slice(0,10);var d=new Date(base+'T00:00:00');if(isNaN(d))return 0;return Math.max(0,Math.floor((new Date()-d)/86400000));}
 function noPlanTomorrow(){var t=tomorrowISO();if(isWeekend(t))return [];return members.filter(function(m){if(m.active==='no')return false;var d=dayByEmailDate(m.email,t);return !d||!d.planStatus;});}
-function needReportList(){return days.filter(function(d){return d.planStatus==='ok'&&(d.repStatus===''||d.repStatus==='returned');});}
+function needReportList(){var t=todayISO();return days.filter(function(d){return canReport(d)&&d.date<=t;});}
 function openApprovals(){var out=[];days.forEach(function(d){if(d.planStatus==='wait1'||d.planStatus==='wait2')out.push({d:d,phase:'plan'});if(d.repStatus==='wait1'||d.repStatus==='wait2')out.push({d:d,phase:'report'});});out.sort(function(a,b){return ageDays(a.d)<ageDays(b.d)?1:-1;});return out;}
 function kanriAlertCount(){return noPlanTomorrow().length+needReportList().length+openApprovals().filter(function(x){return ageDays(x.d)>=2;}).length;}
 
@@ -944,11 +945,11 @@ function viewKanri(){
   return '<h2>管理</h2><p class="viewdesc">予定の未提出・承認の滞留・報告もれ・異常をひとまとめに。計画と実績の両方が承認されて「完了」です。</p>'+
     '<div class="kpis">'+
     '<div class="kpi '+(noPlan.length?'hot':'good')+'"><div class="l">明日の予定 未提出</div><div class="n">'+noPlan.length+'</div><div class="s">在籍'+active.length+'名中</div></div>'+
-    '<div class="kpi '+(needRep.length?'hot':'good')+'"><div class="l">報告もれ</div><div class="n">'+needRep.length+'</div><div class="s">計画OKだが報告なし</div></div>'+
+    '<div class="kpi '+(needRep.length?'hot':'good')+'"><div class="l">報告もれ</div><div class="n">'+needRep.length+'</div><div class="s">当日までで報告なし</div></div>'+
     '<div class="kpi '+(stale.length?'hot':'good')+'"><div class="l">承認の滞留</div><div class="n">'+stale.length+'</div><div class="s">2日以上未処理</div></div>'+
     '<div class="kpi '+(diffM?'hot':'')+'"><div class="l">ルート外（今月）</div><div class="n">'+diffM+'</div></div></div>'+
     '<div class="card"><h3 style="font-size:.95rem;margin:0 0 8px">明日の予定が未提出'+(isWeekend(tomorrowISO())?'（明日は土日）':'')+'</h3>'+(noPlan.length?'<div class="flags">'+noPlan.map(function(m){return '<span class="badge b-bad">'+escapeHtml(m.name)+'</span>';}).join('')+'</div>':'<div class="hint">全員が明日の予定を提出済み。</div>')+'</div>'+
-    '<div class="card"><h3 style="font-size:.95rem;margin:0 0 8px">報告もれ（計画は承認済み・報告が出ていない）</h3>'+(needRep.length?'<div class="rowlist">'+needRep.slice(0,15).map(function(d){return dayRowHTML(d,'report',false);}).join('')+'</div>':'<div class="hint">なし。</div>')+'</div>'+
+    '<div class="card"><h3 style="font-size:.95rem;margin:0 0 8px">報告もれ（当日を過ぎたのに実行報告が出ていない）</h3>'+(needRep.length?'<div class="rowlist">'+needRep.slice(0,15).map(function(d){return dayRowHTML(d,'report',false);}).join('')+'</div>':'<div class="hint">なし。</div>')+'</div>'+
     '<div class="card"><h3 style="font-size:.95rem;margin:0 0 8px">承認が止まっている（計画・報告）</h3>'+(open.length?'<div class="rowlist">'+open.slice(0,15).map(function(x){return staleRow(x);}).join('')+'</div>':'<div class="hint">滞留なし。</div>')+'</div>'+
     '<h3 style="font-size:.95rem;margin:20px 0 8px">メンバー別（今月）</h3>'+
     (active.length?'<div class="tablewrap"><table><thead><tr><th>メンバー</th><th class="c">予定提出率</th><th class="c">完了率</th><th class="c">ルート外</th><th class="c">突発休み</th><th class="c">承認待ち</th></tr></thead><tbody>'+mrows+'</tbody></table></div><div class="hint" style="margin-top:8px">完了率＝計画と実績の両方が承認された平日の割合。</div>':'<div class="emptybox">在籍メンバーがいません。</div>');
