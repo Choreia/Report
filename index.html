@@ -769,24 +769,61 @@ function viewDo(){
   var inprog=mine.filter(function(d){return d.repStatus==='wait1'||d.repStatus==='wait2';});
   return '<h2>実行報告</h2><p class="viewdesc">出した予定について、実際にやったこと・ルート・出退勤を報告します。計画の承認を待たずに出せます（承認は計画・実績それぞれ別に進みます）。</p>'+
     '<h3 style="font-size:.95rem;margin:0 0 9px">報告が必要</h3>'+
-    (need.length?'<div class="rowlist">'+need.map(function(d){return '<div class="rrow" style="cursor:default"><span class="ava">'+escapeHtml(ini(d.name))+'</span><span class="mid"><span class="nm">'+fmtDate(d.date)+(d.dest?' <span class="hint" style="font-weight:400">→ '+escapeHtml(d.dest)+'</span>':'')+'</span><span class="meta">'+(d.route?'<span class="mono">'+escapeHtml(d.route)+'</span>':'')+(d.repStatus==='returned'?'<span class="badge b-bad">差戻し・再提出してください</span>':'')+(d.planStatus==='ok'?'':'<span class="badge b-mut">計画'+(d.planStatus===''?'下書き':d.planStatus==='returned'?'差戻し':'承認待ち')+'</span>')+'</span></span><span class="rt"><button class="btn small" onclick="openReportForm(\''+d.id+'\')">報告を書く</button></span></div>';}).join('')+'</div>':'<div class="hint">いまは報告待ちの予定はありません。</div>')+
+    (need.length?'<div class="rowlist">'+need.map(function(d){return '<div class="rrow" style="cursor:default"><span class="ava">'+escapeHtml(ini(d.name))+'</span><span class="mid"><span class="nm">'+fmtDate(d.date)+(d.dest?' <span class="hint" style="font-weight:400">→ '+escapeHtml(d.dest)+'</span>':'')+'</span><span class="meta">'+(d.route?'<span class="mono">'+escapeHtml(d.route)+'</span>':'')+(d.repStatus==='returned'?'<span class="badge b-bad">差戻し・再提出してください</span>':'')+(d.planStatus==='ok'?'':'<span class="badge b-mut">計画'+(d.planStatus===''?'下書き':d.planStatus==='returned'?'差戻し':'承認待ち')+'</span>')+'</span></span><span class="rt">'+(canMovePlan(d)&&d.date<=todayISO()?'<button class="btn ghost small" onclick="openReportForm(\''+d.id+'\',\'突発休み\')" title="勤怠を突発休みにして、この日の予定を次の日へ移します">体調不良で休み</button>':'')+'<button class="btn small" onclick="openReportForm(\''+d.id+'\')">報告を書く</button></span></div>';}).join('')+'</div>':'<div class="hint">いまは報告待ちの予定はありません。</div>')+
     (waiting.length?'<h3 style="font-size:.95rem;margin:20px 0 9px">計画の承認待ち</h3><div class="rowlist">'+waiting.map(function(d){return dayRowHTML(d,'plan',true);}).join('')+'</div>':'')+
     (inprog.length?'<h3 style="font-size:.95rem;margin:20px 0 9px">報告の承認待ち</h3><div class="rowlist">'+inprog.map(function(d){return dayRowHTML(d,'report',true);}).join('')+'</div>':'');
 }
-function openReportForm(id){
+function openReportForm(id,preset){
   var d=byId(days,id);if(!d)return;
-  var attend=d.attend||(d.planKind==='休み'?'休み':'出勤');
+  var attend=preset||d.attend||(d.planKind==='休み'?'休み':'出勤');
+  var mv=canMovePlan(d),mvTo=nextWorkdayISO(d.date);
   openModal('<h3>実行報告 ─ '+fmtDate(d.date)+'</h3>'+
     '<div class="hint" style="margin-bottom:8px">予定：'+(d.dest?escapeHtml(d.dest)+' / ':'')+(d.route?'<span class="mono">'+escapeHtml(d.route)+'</span>':'（ルート未設定）')+'</div>'+
     '<label class="fl">勤怠（実績）</label><div class="seg" id="r_attend">'+ATTENDS.map(function(a){return '<button class="'+(a===attend?'on':'')+'" data-v="'+a+'">'+a+'</button>';}).join('')+'</div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><label class="fl">出社</label><input type="time" id="r_in" value="'+escapeAttr(d.inT)+'"></div><div><label class="fl">退社</label><input type="time" id="r_out" value="'+escapeAttr(d.outT)+'"></div></div>'+
     '<label class="fl">実際に通ったルート</label><input type="text" id="r_route" value="'+escapeAttr(d.actRoute||d.route||'')+'">'+
     '<div class="diff" id="r_diff" hidden><b>⚠ 予定ルートと違います。</b> 理由を実行内容に書いてください。</div>'+
-    '<label class="fl">実行内容（やったこと）</label><textarea id="r_done" rows="4" placeholder="予定に対して実際にやったこと">'+escapeHtml(d.done)+'</textarea>'+
+    (mv?'<div id="r_move" class="note" style="margin-top:12px" hidden><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="r_move_on" checked style="width:auto"> この日の予定を別の日へ移す</label>'+
+      '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="hint">移す先</span><input type="date" id="r_move_to" value="'+escapeAttr(mvTo)+'" style="max-width:170px"><span class="hint" id="r_move_info"></span></div></div>':'')+
+    '<label class="fl">実行内容（やったこと）</label><textarea id="r_done" rows="4" placeholder="'+(preset==='突発休み'?'例：体調不良のため休み':'予定に対して実際にやったこと')+'">'+escapeHtml(d.done||(preset==='突発休み'?'体調不良のため休み':''))+'</textarea>'+
     '<div class="actions"><button class="btn ghost" onclick="closeModal()">やめる</button><button class="btn" onclick="submitReport(\''+d.id+'\')">報告を提出</button></div>');
-  var seg=document.getElementById('r_attend');seg.querySelectorAll('button').forEach(function(b){b.onclick=function(){seg.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');};});
+  var mvBox=document.getElementById('r_move');
+  function syncMove(){if(!mvBox)return;var a=(document.querySelector('#r_attend button.on')||{dataset:{}}).dataset.v;mvBox.hidden=!(a==='休み'||a==='突発休み');
+    var to=document.getElementById('r_move_to').value,ex=to?dayByEmailDate(d.email,to):null,info=document.getElementById('r_move_info');
+    info.textContent=!to?'':(to<=d.date?'※この日より後の日を選んでください':(ex&&ex.repStatus!==''?'※この日は実行報告が出ているので移せません':(hasPlanContent(ex)?'既に予定あり → 追加します（承認し直し）':'')));}
+  if(mvBox){document.getElementById('r_move_to').onchange=syncMove;}
+  var seg=document.getElementById('r_attend');seg.querySelectorAll('button').forEach(function(b){b.onclick=function(){seg.querySelectorAll('button').forEach(function(x){x.classList.remove('on')});b.classList.add('on');syncMove();};});syncMove();
   var rr=document.getElementById('r_route'),df=document.getElementById('r_diff');
   function sync(){df.hidden=!(rr.value.trim()&&d.route&&rr.value.trim()!==d.route.trim());}rr.oninput=sync;sync();
+}
+// ==================== 休んだ日の予定を別の日へ移す ====================
+function hasPlanContent(d){if(!d)return false;return d.planStatus!==''||d.repStatus!==''||!!String(d.plan||'').trim()||!!String(d.planNote||'').trim()||parseSched(d.sched).blocks.length>0;}
+function canMovePlan(d){return !!d&&d.planKind!=='休み'&&(!!String(d.plan||'').trim()||!!String(d.planNote||'').trim()||parseSched(d.sched).blocks.length>0);}
+function nextWorkdayISO(iso){var x=new Date(iso+'T00:00:00');do{x.setDate(x.getDate()+1);}while(x.getDay()===0||x.getDay()===6);return isoOf(x);}
+function schedPlanText(sc){return sc.blocks.slice().sort(function(a,b){return (a.lane-b.lane)||(a.start-b.start);}).map(function(b){return (sc.lanes[b.lane]||'自分')+' '+fmtMin(b.start)+'–'+fmtMin(b.start+b.dur)+' '+b.title;}).join(' / ');}
+// 休んだ日(d)の予定を toDate へ。移す先が空なら丸ごと移し(承認状態も引き継ぐ)、既に予定があれば追加して承認し直し。
+async function movePlanTo(d,toDate,m){
+  var src=parseSched(d.sched),tag='【'+fmtDate(d.date)+'から移動】';
+  var ex=dayByEmailDate(d.email,toDate),obj,res;
+  if(!hasPlanContent(ex)){
+    obj=ex?Object.assign({},ex):{id:nextId('D',days),email:d.email,name:d.name,date:toDate,attend:'',inT:'',outT:'',actRoute:'',done:'',busDiff:'',repStatus:'',r1By:'',r1At:'',r1Act:'',r2By:'',r2At:'',r2Act:''};
+    Object.assign(obj,{planKind:d.planKind||'出勤',dest:d.dest,route:d.route,plan:d.plan,planNote:(tag+' '+(d.planNote||'')).trim(),sched:d.sched,calEventId:'',
+      planStatus:d.planStatus||'',p1By:d.p1By||'',p1At:d.p1At||'',p1Act:d.p1Act||'',p2By:d.p2By||'',p2At:d.p2At||'',p2Act:d.p2Act||''});
+    res='moved';
+  }else{
+    var dst=parseSched(ex.sched),have={};dst.blocks.forEach(function(b){have[b.taskId]=1;});
+    src.blocks.forEach(function(b){if(have[b.taskId])return;var ln=src.lanes[b.lane]||'自分',li=dst.lanes.indexOf(ln);if(li===-1){dst.lanes.push(ln);li=dst.lanes.length-1;}dst.blocks.push(Object.assign({},b,{lane:li}));});
+    var txt=schedPlanText(dst),note=[ex.planNote||'',(tag+' '+(d.planNote||(src.blocks.length?'':(d.plan||'')))).trim()].filter(function(x){return String(x).trim();}).join('\n');
+    var ps=ex.planStatus===''?'':(m.taskLock==='yes'?'ok':startStatus(m));
+    obj=Object.assign({},ex,{planKind:'出勤',dest:ex.dest||d.dest,route:ex.route||d.route,plan:txt||note,planNote:note,sched:JSON.stringify({lanes:dst.lanes,blocks:dst.blocks.slice().sort(function(a,b){return (a.lane-b.lane)||(a.start-b.start);})}),
+      planStatus:ps,p1By:'',p1At:'',p1Act:'',p2By:'',p2At:'',p2Act:''});
+    res='merged';
+  }
+  await saveDay(obj);
+  if(ex&&res==='merged'&&obj.planStatus!=='')await addComment(obj.id,'plan',tag+' 休んだ日の予定を追加しました');
+  // 休んだ日のカレンダー予定は「休み」に書き換える(消すと次の同期で作り直されるため)
+  if(d.calEventId){try{await authFetch('https://www.googleapis.com/calendar/v3/calendars/primary/events/'+encodeURIComponent(d.calEventId),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:'休み（予定は'+fmtDate(toDate)+'へ移動）'})});}catch(e){}}
+  return res;
 }
 async function submitReport(id){
   var d=byId(days,id);if(!d)return;var m=memberByEmail(d.email)||myMember();if(!m){showToast('メンバーが見つかりません');return;}
@@ -797,9 +834,19 @@ async function submitReport(id){
   var busDiff=(!off&&actRoute&&d.route&&actRoute!==d.route)?'1':'';
   if(!off&&!done){showToast('実行内容を書いてください');return;}
   if(busDiff&&!done){showToast('予定ルートと違います。理由を実行内容に書いてください');return;}
+  var mvOn=off&&canMovePlan(d)&&(document.getElementById('r_move_on')||{}).checked;
+  var mvTo=mvOn?(document.getElementById('r_move_to').value||''):'';
+  if(mvOn){
+    if(!mvTo||mvTo<=d.date){showToast('予定を移す先は、この日より後の日を選んでください');return;}
+    var ex0=dayByEmailDate(d.email,mvTo);if(ex0&&ex0.repStatus!==''){showToast(fmtDate(mvTo)+' は実行報告が出ているので移せません');return;}
+    done=(done?done+' ':'')+'（予定は '+fmtDate(mvTo)+' へ移動）';
+  }
   var obj=Object.assign({},d,{attend:attend,inT:off?'':inT,outT:off?'':outT,actRoute:off?'':actRoute,done:done,busDiff:busDiff,repStatus:startStatus(m),r1By:'',r1At:'',r1Act:'',r2By:'',r2At:'',r2Act:''});
-  try{await saveDay(obj);closeModal();showToast(obj.repStatus==='ok'?'報告を保存しました（承認者未設定のため承認済）':'報告を提出しました → '+nameOf(m.a1||m.a2)+'さんへ');render();}
-  catch(e){showToast('提出に失敗しました: '+(e.message||e));}
+  try{await saveDay(obj);}
+  catch(e){showToast('提出に失敗しました: '+(e.message||e));return;}
+  var msg=obj.repStatus==='ok'?'報告を保存しました（承認者未設定のため承認済）':'報告を提出しました → '+nameOf(m.a1||m.a2)+'さんへ';
+  if(mvOn){try{var r=await movePlanTo(obj,mvTo,m);msg+=' ／ 予定を '+fmtDate(mvTo)+' へ'+(r==='merged'?'追加しました（承認し直し）':'移しました');}catch(e){console.error(e);msg+=' ／ 予定の移動に失敗しました: '+(e.message||e);}}
+  closeModal();showToast(msg);render();if(mvOn)syncMyCalendar();
 }
 
 // ==================== view: mine ====================
