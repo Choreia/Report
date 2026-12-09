@@ -194,7 +194,7 @@ footer{max-width:1140px;margin:0 auto;padding:18px 22px;color:var(--muted);font-
   <span class="spacer"></span>
   <a class="btn ghost small" href="https://choreia.github.io/Track/" target="_blank" rel="noopener" style="text-decoration:none">📋 ToDo ↗</a>
   <div id="auth-out"><button class="btn" onclick="handleSignIn()">Googleでログイン</button></div>
-  <div id="user-area" style="display:none"><img id="user-avatar" alt=""><span id="user-name"></span><button class="btn ghost small" id="btn-settings" style="display:none" onclick="openSettings()">⚙ 管理</button><button class="btn ghost small" onclick="handleSignOut()">ログアウト</button></div>
+  <div id="user-area" style="display:none"><img id="user-avatar" alt=""><span id="user-name"></span><button class="btn ghost small" onclick="openMyTrack()" title="自分のTrackプロジェクトをつなぐ">🔗 自分のTrack</button><button class="btn ghost small" id="btn-settings" style="display:none" onclick="openSettings()">⚙ 管理</button><button class="btn ghost small" onclick="handleSignOut()">ログアウト</button></div>
 </header>
 
 <div id="view-welcome" class="center">
@@ -420,13 +420,14 @@ async function loadAllData(){
   sheetSettings={};parseRows(vr[3]&&vr[3].values,SETTING_FIELDS).forEach(function(r){sheetSettings[r.key]=r.value;});
   tasks=parseRows(vr[4]&&vr[4].values,TASK_FIELDS);
   trackLinkErr=null;
-  var _tl=trackSheetsList();
+  // 管理者が連携したプロジェクト ＋ 自分で連携したプロジェクト（同じIDは1回だけ）
+  var _tl=allTrackLinks();
   if(_tl.length){
     var merged=[],anyErr=false;
     for(var _i=0;_i<_tl.length;_i++){
       try{var td=await apiFetch('https://sheets.googleapis.com/v4/spreadsheets/'+_tl[_i].id+'/values/'+encodeURIComponent('タスク!A2:K5000'));
         var src=_tl[_i].name||('連携'+(_i+1));var pre='s'+_i+'_';
-        (td.values||[]).forEach(function(r){if(r[0]&&r[1]&&r[3]!=='done')merged.push({id:pre+r[0],title:r[1],assignee:r[5]||'',active:'yes',memo:(r[2]||''),src:src});});
+        (td.values||[]).forEach(function(r){if(r[0]&&r[1]&&r[3]!=='done')merged.push({id:pre+r[0],title:r[1],assignee:r[5]||'',active:'yes',memo:(r[2]||''),src:src,owner:(_tl[_i].mine?(currentUser.email||'').toLowerCase():'')});});
       }catch(e){anyErr=true;console.error('track tasks',e);}
     }
     tasks=merged;trackLinkErr=anyErr?new Error('一部の連携先を読めません'):null;
@@ -518,6 +519,53 @@ async function addTrackLink(){
 async function removeTrackLink(id){
   orgConfig.trackSheets=trackSheetsList().filter(function(x){return x.id!==id;});delete orgConfig.trackSheetId;
   await saveConfig();renderTrackList();showToast('外しました');await loadAllDataSafe();render();
+}
+
+// ==================== 自分のTrack連携（だれでも） ====================
+// 管理者を待たずに、自分のTrackプロジェクトのタスクを予定に出せるようにする。
+// 保存先は「設定」シートの1行（キー = myTrack:メールアドレス、値 = JSON）。
+function myTrackKey(){return 'myTrack:'+(currentUser.email||'').toLowerCase();}
+function allTrackLinks(){var a=trackSheetsList().slice();myTrackList().forEach(function(l){if(!a.some(function(x){return x.id===l.id;}))a.push({id:l.id,name:l.name,mine:true});});return a;}
+function myTrackList(){try{var a=JSON.parse(sheetSettings[myTrackKey()]||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}}
+async function saveMyTrackList(list){
+  var key=myTrackKey(),val=JSON.stringify(list);
+  var d=await apiFetch('https://sheets.googleapis.com/v4/spreadsheets/'+getSheetId()+'/values/'+encodeURIComponent('設定!A2:A5000'));
+  var rows=d.values||[],idx=-1;
+  for(var i=0;i<rows.length;i++){if((rows[i][0]||'')===key){idx=i;break;}}
+  if(idx===-1)await appendRow('設定',{key:key,value:val},SETTING_FIELDS);
+  else await updateRowByIndex('設定',idx,{key:key,value:val},SETTING_FIELDS);
+  sheetSettings[key]=val;
+}
+function openMyTrack(){
+  var h='<h3>🔗 自分のTrack</h3><p class="hint">自分のTrackプロジェクトをつなぐと、そのタスクが「やること（明日の時間割）」に出ます。ここでつないだものは自分の予定にだけ出ます。</p>'+
+    '<div id="my-track-list"></div>'+
+    '<div style="display:flex;gap:8px;margin-top:8px"><input id="my-track-name" type="text" placeholder="名前(任意)" style="flex:0 0 108px"><input id="my-track-link" type="text" placeholder="Trackの共有URL か シートID" style="flex:1"><button class="btn small" onclick="addMyTrackLink()">追加</button></div>'+
+    '<p class="hint">Trackで対象プロジェクトを開き「🔗共有URL」をコピーして貼り付けます。担当者が空欄か、自分になっているタスクが出ます。</p>'+
+    '<div class="actions"><button class="btn" onclick="closeModal()">閉じる</button></div>';
+  openModal(h);renderMyTrackList();
+}
+function renderMyTrackList(){
+  var shared=trackSheetsList(),h='';
+  shared.forEach(function(l){h+='<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:.85rem"><span style="flex:1;min-width:0">'+(l.name?escapeHtml(l.name)+' ':'')+'<span class="mono hint">'+escapeHtml(String(l.id).slice(0,12))+'…</span></span><span class="hint">管理者が連携</span></div>';});
+  myTrackList().forEach(function(l){h+='<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:.85rem"><span style="flex:1;min-width:0">'+(l.name?escapeHtml(l.name)+' ':'')+'<span class="mono hint">'+escapeHtml(String(l.id).slice(0,12))+'…</span></span><button class="btn ghost small" onclick="removeMyTrackLink(\''+escapeAttr(l.id)+'\')">外す</button></div>';});
+  var el=document.getElementById('my-track-list');if(el)el.innerHTML=h||'<p class="hint">まだありません</p>';
+}
+async function addMyTrackLink(){
+  var id=parseTrackId(document.getElementById('my-track-link').value);if(!id){showToast('URLかIDを入れてください');return;}
+  var name=(document.getElementById('my-track-name').value||'').trim();
+  if(trackSheetsList().some(function(x){return x.id===id;})){showToast('管理者がすでに連携しています');return;}
+  var arr=myTrackList();if(arr.some(function(x){return x.id===id;})){showToast('すでに追加済み');return;}
+  // 読めるか先に確かめる（共有されていないシートをつながないように）
+  try{await apiFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'/values/'+encodeURIComponent('タスク!A1:B1'));}
+  catch(e){showToast('このTrackを読めません（URLか共有を確認してください）');return;}
+  arr.push({id:id,name:name});
+  try{await saveMyTrackList(arr);}catch(e){console.error('saveMyTrackList',e);showToast('保存できませんでした');return;}
+  document.getElementById('my-track-link').value='';document.getElementById('my-track-name').value='';
+  renderMyTrackList();showToast('追加しました。タスクを読み込みます');await loadAllDataSafe();render();
+}
+async function removeMyTrackLink(id){
+  try{await saveMyTrackList(myTrackList().filter(function(x){return x.id!==id;}));}catch(e){console.error('saveMyTrackList',e);showToast('保存できませんでした');return;}
+  renderMyTrackList();showToast('外しました');await loadAllDataSafe();render();
 }
 
 // ==================== Tabs & render ====================
@@ -1040,10 +1088,20 @@ function viewOverview(){
 }
 
 // ==================== view: tasks (admin・指定タスク) ====================
-function myTasksFor(m){var e=(m.email||'').toLowerCase(),n=m.name||'';return tasks.filter(function(t){return t.active!=='no'&&((t.assignee||'')===''||(t.assignee||'').toLowerCase()===e||(t.assignee||'')===n);});}
+function myTasksFor(m){
+  var e=(m.email||'').toLowerCase(),n=m.name||'';
+  // 本人なら Googleアカウントの表示名（Trackの担当者名はこれになることが多い）でも一致とみなす
+  var gn=(e&&e===(currentUser.email||'').toLowerCase())?(currentUser.name||''):'';
+  return tasks.filter(function(t){
+    if(t.active==='no')return false;
+    if(t.owner&&t.owner!==e)return false; // 自分で連携したプロジェクトのタスクは本人の予定にだけ出す
+    var a=t.assignee||'';
+    return a===''||a.toLowerCase()===e||a===n||(gn&&a===gn);
+  });
+}
 async function saveTaskRec(obj){obj.updatedAt=nowStr();var i=idxOf(tasks,obj.id);if(i===-1){tasks.push(obj);await appendRow('タスク',obj,TASK_FIELDS);}else{tasks[i]=obj;await updateRowByIndex('タスク',i,obj,TASK_FIELDS);}}
 function viewTasks(){
-  var _tl=trackSheetsList();
+  var _tl=allTrackLinks();
   if(_tl.length){
     var links=_tl.map(function(l,i){return '<a href="https://choreia.github.io/Track/?s='+encodeURIComponent(l.id)+'&tab=tasks" target="_blank" rel="noopener">'+escapeHtml(l.name||('連携'+(i+1)))+'</a>';}).join(' ／ ');
     var trs=tasks.map(function(t){return '<div class="cfgrow" style="grid-template-columns:1.7fr 1fr auto"><div style="min-width:0"><b>'+escapeHtml(t.title)+'</b>'+(t.memo?'<br><span class="hint">'+escapeHtml(t.memo)+'</span>':'')+'</div><div>'+escapeHtml(t.assignee||'全員')+'<br><span class="hint">'+escapeHtml(t.src||'')+'</span></div><div><span class="badge b-ok">有効</span></div></div>';}).join('');
