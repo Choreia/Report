@@ -277,6 +277,8 @@ function showToast(m){var t=document.getElementById('toast');t.textContent=m;t.c
 function pad(n){return String(n).padStart(2,'0');}
 function isoOf(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
 function todayISO(){return isoOf(new Date());}
+// 予定を開いたときの対象日。平日で今日の予定がまだ出ていなければ今日、出ていれば明日（12/9の予定を夜に出したら12/10として保存された件）
+function defaultPlanDate(){var t=todayISO();var m=(typeof myMember==='function')?myMember():null;if(m&&!isWeekend(t)){var d=dayByEmailDate(m.email,t);if(!d||!d.planStatus)return t;}return tomorrowISO();}
 function tomorrowISO(){var d=new Date();d.setDate(d.getDate()+1);return isoOf(d);}
 function thisMonth(){var d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1);}
 function nowStr(){var d=new Date();return isoOf(d)+' '+pad(d.getHours())+':'+pad(d.getMinutes());}
@@ -569,7 +571,7 @@ async function removeMyTrackLink(id){
 }
 
 // ==================== Tabs & render ====================
-function showMainView(){var sb=document.getElementById('btn-settings');if(sb)sb.style.display=isAdmin()?'':'none';ovMonth=ovMonth||thisMonth();planDate=planDate||tomorrowISO();var allowed=availableTabs().map(function(t){return t.k;});if(allowed.indexOf(tab)===-1)tab=allowed[0];showView('main');render();syncMyCalendar();}
+function showMainView(){var sb=document.getElementById('btn-settings');if(sb)sb.style.display=isAdmin()?'':'none';ovMonth=ovMonth||thisMonth();planDate=planDate||defaultPlanDate();var allowed=availableTabs().map(function(t){return t.k;});if(allowed.indexOf(tab)===-1)tab=allowed[0];showView('main');render();syncMyCalendar();}
 function availableTabs(){
   var t=[{k:'plan',label:'予定を出す'},{k:'do',label:'実行報告',badge:myNeedReport()},{k:'mine',label:'自分の履歴'},{k:'team',label:'みんなの報告'}];
   if(isApprover())t.push({k:'approve',label:'承認',badge:pendingForMe().length});
@@ -667,6 +669,7 @@ function viewPlan(){
   '<div class="card" id="p_sched"'+(off?' hidden':'')+'><h3 style="margin:0 0 4px;font-size:.98rem">やること（明日の時間割）<span class="hint" style="font-weight:400;margin-left:6px">タスクを時間帯へドラッグ</span></h3><div id="p_pk">'+pkHTML(m)+'</div></div>'+
   '<div class="card" id="p_note"><h3 style="margin:0 0 4px;font-size:.98rem">自由に書く<span class="hint" style="font-weight:400;margin-left:6px">時間割に乗らない予定・補足・考えていること</span></h3><textarea id="p_note_txt" rows="4" placeholder="例：午前中に見積の下書き。移動中に○○社へ電話。夕方は来週の準備。">'+escapeHtml(ex?ex.planNote:'')+'</textarea></div>'+
   '<div class="note"><b>あなたの承認者</b>　1次：'+escapeHtml(a1n)+(a2n?'／2次：'+escapeHtml(a2n):'')+'</div>'+
+  '<div class="note" style="margin-top:12px;font-size:1rem">📅 <b>'+fmtDate(date)+(date===todayISO()?'（今日）':(date===tomorrowISO()?'（明日）':''))+'</b> の予定として出します。違う日なら、上のカレンダーで日付を選び直してください。</div>'+
   '<div class="acts"><button class="btn ghost" onclick="submitPlan(true)">一時保存</button><button class="btn" onclick="submitPlan(false)">'+((ex&&ex.planStatus)?'上書きして提出':'提出する')+'</button>'+(ex&&canDeletePlan(ex)?'<button class="btn ghost" style="margin-left:auto;color:var(--bad,#b3261e)" onclick="deleteDay(\''+ex.id+'\')">この予定を削除</button>':'')+'</div>'+
   '<div class="card" style="margin-top:14px"><h3 style="margin:0 0 8px;font-size:.92rem">最近の自分</h3>'+(recent.length?'<div class="rowlist">'+recent.map(function(d){return dayRowHTML(d,'',true);}).join('')+'</div>':'<div class="hint">まだありません。</div>')+'</div>';
 }
