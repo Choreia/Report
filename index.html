@@ -722,15 +722,29 @@ function planUnblock(taskId){planSched.blocks=planSched.blocks.filter(function(b
 function addLane(){planSched.lanes.push('エージェント'+planSched.lanes.length);saveLanes(planSched.lanes);rerenderPk();}
 function removeLane(li){if(li<=0)return;planSched.blocks=planSched.blocks.filter(function(b){return b.lane!==li;});planSched.blocks.forEach(function(b){if(b.lane>li)b.lane--;});planSched.lanes.splice(li,1);saveLanes(planSched.lanes);rerenderPk();}
 function renameLane(li){var v=prompt('レーン名',planSched.lanes[li]||'');if(v===null)return;v=v.trim();if(!v)return;planSched.lanes[li]=v;saveLanes(planSched.lanes);rerenderPk();}
+// ドラッグ中に画面の上下端へ近づくと自動でスクロールする（ブラウザ標準の自動スクロールは端の数pxだけで遅いため）
+// dragover はマウスが止まっていても約50msごとに届くので、そのたびに少しずつ動かす
+var planAutoScrollWired=false;
+function wirePlanAutoScroll(){
+  if(planAutoScrollWired)return;planAutoScrollWired=true;
+  document.addEventListener('dragover',function(e){
+    if(!planDragId)return;
+    var y=e.clientY,vh=window.innerHeight,EDGE=Math.min(120,vh/4),v=0;
+    if(y<EDGE)v=-Math.ceil((EDGE-y)/EDGE*40);
+    else if(y>vh-EDGE)v=Math.ceil((y-(vh-EDGE))/EDGE*40);
+    if(v)window.scrollBy(0,v);
+  });
+}
 function wirePlanDnD(){
+  wirePlanAutoScroll();
   var H0=PT_H0,H1=PT_H1,PPM=PT_HPX/60,STEP=planStep||15,dayStart=H0*60,dayEnd=H1*60;
   document.querySelectorAll('#pk-pool .pk-chip').forEach(function(el){
     el.addEventListener('dragstart',function(e){planDragId=el.dataset.id;planDragTitle=el.dataset.title;el.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',el.dataset.id)}catch(x){}});
-    el.addEventListener('dragend',function(){el.classList.remove('dragging')});
+    el.addEventListener('dragend',function(){el.classList.remove('dragging');planDragId=null;planDragTitle=null;});
   });
   document.querySelectorAll('#p_pk .lblk').forEach(function(el){
     el.addEventListener('dragstart',function(e){planDragId=el.dataset.id;planDragTitle=null;el.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',el.dataset.id)}catch(x){}});
-    el.addEventListener('dragend',function(){el.classList.remove('dragging')});
+    el.addEventListener('dragend',function(){el.classList.remove('dragging');planDragId=null;planDragTitle=null;});
   });
   document.querySelectorAll('#p_pk .lane-canvas').forEach(function(el){
     el.addEventListener('dragover',function(e){e.preventDefault();el.classList.add('drop')});
