@@ -259,6 +259,8 @@ var SHEET_DEFS=[
   {title:'タスク',fields:TASK_FIELDS,headers:['ID','タスク','割当','有効','メモ','更新日']}
 ];
 var PLAN_KINDS=['出勤','休み'];
+// 実行報告の出社・退社がまだ空のときに最初から入れておく時刻（毎回入れる手間をなくす。違う日だけ直す）
+var DEFAULT_IN='09:00', DEFAULT_OUT='18:00';
 var ATTENDS=['出勤','半休','休み','突発休み'];
 
 // ==================== State ====================
@@ -828,7 +830,7 @@ function openReportForm(id,preset){
   openModal('<h3>実行報告 ─ '+fmtDate(d.date)+'</h3>'+
     '<div class="hint" style="margin-bottom:8px">予定：'+(d.dest?escapeHtml(d.dest)+' / ':'')+(d.route?'<span class="mono">'+escapeHtml(d.route)+'</span>':'（ルート未設定）')+'</div>'+
     '<label class="fl">勤怠（実績）</label><div class="seg" id="r_attend">'+ATTENDS.map(function(a){return '<button class="'+(a===attend?'on':'')+'" data-v="'+a+'">'+a+'</button>';}).join('')+'</div>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><label class="fl">出社</label><input type="time" id="r_in" value="'+escapeAttr(d.inT)+'"></div><div><label class="fl">退社</label><input type="time" id="r_out" value="'+escapeAttr(d.outT)+'"></div></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><div><label class="fl">出社</label><input type="time" id="r_in" value="'+escapeAttr(d.inT||DEFAULT_IN)+'"></div><div><label class="fl">退社</label><input type="time" id="r_out" value="'+escapeAttr(d.outT||DEFAULT_OUT)+'"></div></div>'+
     '<label class="fl">実際に通ったルート</label><input type="text" id="r_route" value="'+escapeAttr(d.actRoute||d.route||'')+'">'+
     '<div class="diff" id="r_diff" hidden><b>⚠ 予定ルートと違います。</b> 理由を実行内容に書いてください。</div>'+
     (mv?'<div id="r_move" class="note" style="margin-top:12px" hidden><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="r_move_on" checked style="width:auto"> この日の予定を別の日へ移す</label>'+
