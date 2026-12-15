@@ -825,6 +825,9 @@ function openReportForm(id,preset){
   var d=byId(days,id);if(!d)return;
   var attend=preset||d.attend||(d.planKind==='休み'?'休み':'出勤');
   var mv=canMovePlan(d),mvTo=nextWorkdayISO(d.date);
+  var pre=planToReportText(d);
+  var prefilled=!d.done&&!preset&&attend!=='休み'&&!!pre;
+  var doneVal=d.done||(preset==='突発休み'?'体調不良のため休み':(prefilled?pre:''));
   openModal('<h3>実行報告 ─ '+fmtDate(d.date)+'</h3>'+
     '<div class="hint" style="margin-bottom:8px">予定：'+(d.dest?escapeHtml(d.dest)+' / ':'')+(d.route?'<span class="mono">'+escapeHtml(d.route)+'</span>':'（ルート未設定）')+'</div>'+
     '<label class="fl">勤怠（実績）</label><div class="seg" id="r_attend">'+ATTENDS.map(function(a){return '<button class="'+(a===attend?'on':'')+'" data-v="'+a+'">'+a+'</button>';}).join('')+'</div>'+
@@ -833,7 +836,7 @@ function openReportForm(id,preset){
     '<div class="diff" id="r_diff" hidden><b>⚠ 予定ルートと違います。</b> 理由を実行内容に書いてください。</div>'+
     (mv?'<div id="r_move" class="note" style="margin-top:12px" hidden><label style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" id="r_move_on" checked style="width:auto"> この日の予定を別の日へ移す</label>'+
       '<div style="display:flex;gap:8px;align-items:center;margin-top:8px"><span class="hint">移す先</span><input type="date" id="r_move_to" value="'+escapeAttr(mvTo)+'" style="max-width:170px"><span class="hint" id="r_move_info"></span></div></div>':'')+
-    '<label class="fl">実行内容（やったこと）</label><textarea id="r_done" rows="4" placeholder="'+(preset==='突発休み'?'例：体調不良のため休み':'予定に対して実際にやったこと')+'">'+escapeHtml(d.done||(preset==='突発休み'?'体調不良のため休み':''))+'</textarea>'+
+    '<label class="fl">実行内容（やったこと）'+(pre?'<button type="button" class="btn ghost small" style="margin-left:8px" onclick="refillReportFromPlan(\''+d.id+'\')">予定を写し直す</button>':'')+'</label>'+(prefilled?'<div class="hint" style="margin-bottom:4px">予定を写しました。変わったところだけ直して提出してください。</div>':'')+'<textarea id="r_done" rows="'+(prefilled?Math.min(12,Math.max(4,pre.split('\n').length+1)):4)+'" placeholder="'+(preset==='突発休み'?'例：体調不良のため休み':'予定に対して実際にやったこと')+'">'+escapeHtml(doneVal)+'</textarea>'+
     '<div class="actions"><button class="btn ghost" onclick="closeModal()">やめる</button><button class="btn" onclick="submitReport(\''+d.id+'\')">報告を提出</button></div>');
   var mvBox=document.getElementById('r_move');
   function syncMove(){if(!mvBox)return;var a=(document.querySelector('#r_attend button.on')||{dataset:{}}).dataset.v;mvBox.hidden=!(a==='休み'||a==='突発休み');
@@ -872,6 +875,25 @@ async function movePlanTo(d,toDate,m){
   // 休んだ日のカレンダー予定は「休み」に書き換える(消すと次の同期で作り直されるため)
   if(d.calEventId){try{await authFetch('https://www.googleapis.com/calendar/v3/calendars/primary/events/'+encodeURIComponent(d.calEventId),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:'休み（予定は'+fmtDate(toDate)+'へ移動）'})});}catch(e){}}
   return res;
+}
+// 予定（時間割＋自由に書く）を、実行報告の下書きとして1行ずつの文章にする
+function planToReportText(d){
+  if(!d||d.planKind==='休み')return '';
+  var sc=parseSched(d.sched),lines=[];
+  var multi=sc.lanes&&sc.lanes.length>1&&sc.blocks.some(function(b){return b.lane>0;});
+  sc.blocks.slice().sort(function(a,b){return (a.start-b.start)||(a.lane-b.lane);}).forEach(function(b){
+    var ln=multi?((sc.lanes[b.lane]||'自分')+' '):'';
+    lines.push(ln+fmtMin(b.start)+'〜'+fmtMin(b.start+b.dur)+'　'+b.title);
+  });
+  var note=String(d.planNote||'').trim();
+  if(!lines.length&&!note){var pl=String(d.plan||'').trim();if(pl&&pl!=='（休み予定）')lines=pl.split(' / ');}
+  if(note)lines.push((lines.length?'\n':'')+note);
+  return lines.join('\n').trim();
+}
+function refillReportFromPlan(id){
+  var d=byId(days,id),ta=document.getElementById('r_done');if(!d||!ta)return;
+  if(ta.value.trim()&&ta.value.trim()!==planToReportText(d)&&!confirm('いま書いている内容を、予定で置きかえますか？'))return;
+  ta.value=planToReportText(d);ta.focus();
 }
 async function submitReport(id){
   var d=byId(days,id);if(!d)return;var m=memberByEmail(d.email)||myMember();if(!m){showToast('メンバーが見つかりません');return;}
